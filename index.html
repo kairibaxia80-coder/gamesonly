@@ -1,0 +1,723 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Play, ArrowLeft, Trophy, RotateCcw, CarFront, Puzzle as PuzzleIcon, PersonStanding } from 'lucide-react';
+
+// --- MAIN APP ENTRY POINT ---
+export default function App() {
+  const [currentScreen, setCurrentScreen] = useState('menu'); // 'menu', 'puzzle', 'runner', 'driving'
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-white font-sans selection:bg-indigo-500 overflow-x-hidden">
+      {/* Header */}
+      <header className="bg-slate-950 border-b border-slate-800 p-4 sticky top-0 z-50">
+        <div className="max-w-4xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            {currentScreen !== 'menu' && (
+              <button 
+                onClick={() => setCurrentScreen('menu')}
+                className="p-2 bg-slate-800 hover:bg-slate-700 rounded-full transition-colors"
+                title="Kembali ke Menu"
+              >
+                <ArrowLeft size={20} />
+              </button>
+            )}
+            <h1 className="text-xl font-bold bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent flex items-center gap-2">
+              <Trophy size={24} className="text-indigo-400" />
+              Arcade Nusantara
+            </h1>
+          </div>
+          {currentScreen === 'menu' && (
+            <div className="text-sm text-slate-400 hidden sm:block">Pilih game untuk mulai</div>
+          )}
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="max-w-4xl mx-auto p-4 py-8 flex flex-col items-center">
+        {currentScreen === 'menu' && <MainMenu onSelectGame={setCurrentScreen} />}
+        {currentScreen === 'puzzle' && <PuzzleGame />}
+        {currentScreen === 'runner' && <RunnerGame />}
+        {currentScreen === 'driving' && <DrivingGame />}
+      </main>
+    </div>
+  );
+}
+
+// --- MAIN MENU COMPONENT ---
+function MainMenu({ onSelectGame }) {
+  const games = [
+    {
+      id: 'puzzle',
+      title: 'Sliding Puzzle',
+      description: 'Latih otakmu dengan menyusun angka 1-8 secara berurutan. Santai namun menantang.',
+      icon: <PuzzleIcon size={40} className="text-blue-400" />,
+      color: 'from-blue-900/40 to-cyan-900/40 border-blue-500/30 hover:border-blue-400'
+    },
+    {
+      id: 'runner',
+      title: 'Neon Runner',
+      description: 'Lari sejauh mungkin di 3 jalur. Hindari balok merah dan kumpulkan koin! (Swipe / Panah)',
+      icon: <PersonStanding size={40} className="text-fuchsia-400" />,
+      color: 'from-fuchsia-900/40 to-pink-900/40 border-fuchsia-500/30 hover:border-fuchsia-400'
+    },
+    {
+      id: 'driving',
+      title: 'Retro Highway',
+      description: 'Mengemudi di jalan bebas hambatan. Hindari mobil lain agar tidak tabrakan. (Sentuh Kiri/Kanan)',
+      icon: <CarFront size={40} className="text-emerald-400" />,
+      color: 'from-emerald-900/40 to-teal-900/40 border-emerald-500/30 hover:border-emerald-400'
+    }
+  ];
+
+  return (
+    <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {games.map((game) => (
+        <div 
+          key={game.id}
+          className={`bg-gradient-to-br ${game.color} border-2 rounded-2xl p-6 flex flex-col items-center text-center cursor-pointer transition-all duration-300 hover:-translate-y-2 hover:shadow-2xl hover:shadow-${game.color.split('-')[1]}/20`}
+          onClick={() => onSelectGame(game.id)}
+        >
+          <div className="p-4 bg-slate-900/50 rounded-full mb-4 shadow-inner">
+            {game.icon}
+          </div>
+          <h2 className="text-2xl font-bold mb-2">{game.title}</h2>
+          <p className="text-slate-300 text-sm mb-6 flex-grow">{game.description}</p>
+          <button className="w-full py-3 bg-white/10 hover:bg-white/20 rounded-xl font-semibold flex items-center justify-center gap-2 transition-colors">
+            <Play size={18} /> Mainkan
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ==========================================
+// 1. PUZZLE GAME (Sliding Puzzle 3x3)
+// ==========================================
+function PuzzleGame() {
+  const [board, setBoard] = useState([]);
+  const [isWon, setIsWon] = useState(false);
+  const [moves, setMoves] = useState(0);
+
+  const initializeBoard = useCallback(() => {
+    let initialBoard = [1, 2, 3, 4, 5, 6, 7, 8, null];
+    let emptyIdx = 8;
+    
+    // Acak dengan langkah yang valid agar pasti bisa diselesaikan
+    for (let i = 0; i < 150; i++) {
+      const row = Math.floor(emptyIdx / 3);
+      const col = emptyIdx % 3;
+      const validMoves = [];
+      
+      if (row > 0) validMoves.push(emptyIdx - 3); // Atas
+      if (row < 2) validMoves.push(emptyIdx + 3); // Bawah
+      if (col > 0) validMoves.push(emptyIdx - 1); // Kiri
+      if (col < 2) validMoves.push(emptyIdx + 1); // Kanan
+      
+      const randomMove = validMoves[Math.floor(Math.random() * validMoves.length)];
+      [initialBoard[emptyIdx], initialBoard[randomMove]] = [initialBoard[randomMove], initialBoard[emptyIdx]];
+      emptyIdx = randomMove;
+    }
+    
+    setBoard(initialBoard);
+    setMoves(0);
+    setIsWon(false);
+  }, []);
+
+  useEffect(() => {
+    initializeBoard();
+  }, [initializeBoard]);
+
+  const handleTileClick = (index) => {
+    if (isWon) return;
+
+    const emptyIndex = board.indexOf(null);
+    const row = Math.floor(index / 3);
+    const col = index % 3;
+    const emptyRow = Math.floor(emptyIndex / 3);
+    const emptyCol = emptyIndex % 3;
+
+    // Cek apakah bersebelahan dengan kotak kosong
+    const isAdjacent = (Math.abs(row - emptyRow) === 1 && col === emptyCol) || 
+                       (Math.abs(col - emptyCol) === 1 && row === emptyRow);
+
+    if (isAdjacent) {
+      const newBoard = [...board];
+      [newBoard[index], newBoard[emptyIndex]] = [newBoard[emptyIndex], newBoard[index]];
+      setBoard(newBoard);
+      setMoves(m => m + 1);
+      
+      // Cek kondisi menang
+      const winState = [1, 2, 3, 4, 5, 6, 7, 8, null];
+      if (JSON.stringify(newBoard) === JSON.stringify(winState)) {
+        setIsWon(true);
+      }
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center w-full max-w-sm">
+      <div className="bg-slate-800 p-6 rounded-3xl shadow-2xl w-full border border-slate-700">
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-xl font-bold text-blue-400">Sliding Puzzle</h2>
+          <div className="text-slate-300 font-mono bg-slate-900 px-3 py-1 rounded-lg border border-slate-700">Langkah: {moves}</div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 bg-slate-900 p-3 rounded-xl">
+          {board.map((tile, index) => (
+            <button
+              key={index}
+              onClick={() => handleTileClick(index)}
+              disabled={!tile || isWon}
+              className={`aspect-square flex items-center justify-center text-3xl font-bold rounded-lg transition-all duration-200
+                ${tile ? 'bg-gradient-to-br from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 text-white shadow-md active:scale-95 cursor-pointer' 
+                       : 'bg-slate-800/50 cursor-default'}`}
+            >
+              {tile}
+            </button>
+          ))}
+        </div>
+
+        {isWon && (
+          <div className="mt-6 text-center animate-pulse">
+            <h3 className="text-2xl font-bold text-green-400 mb-2">Kamu Menang! 🎉</h3>
+            <p className="text-slate-300 mb-4">Diselesaikan dalam {moves} langkah.</p>
+          </div>
+        )}
+        
+        <button 
+          onClick={initializeBoard}
+          className="w-full mt-6 py-3 bg-slate-700 hover:bg-slate-600 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors"
+        >
+          <RotateCcw size={18} /> {isWon ? 'Main Lagi' : 'Acak Ulang'}
+        </button>
+      </div>
+      <p className="mt-6 text-slate-400 text-center text-sm">
+        Cara Bermain: Ketuk balok angka di sebelah ruang kosong untuk menggesernya. Urutkan angka 1-8.
+      </p>
+    </div>
+  );
+}
+
+// ==========================================
+// 2. NEON RUNNER (Endless Runner / 3 Lanes)
+// ==========================================
+function RunnerGame() {
+  const canvasRef = useRef(null);
+  const [gameState, setGameState] = useState('start'); // start, playing, gameover
+  const [uiScore, setUiScore] = useState(0);
+  const requestRef = useRef();
+
+  // State yang tidak memicu re-render re-render untuk game loop
+  const state = useRef({
+    lane: 1, // 0: Kiri, 1: Tengah, 2: Kanan
+    isJumping: false,
+    jumpTimer: 0,
+    speed: 5,
+    obstacles: [],
+    coins: [],
+    score: 0,
+    frameCount: 0
+  });
+
+  const startGame = () => {
+    state.current = {
+      lane: 1,
+      isJumping: false,
+      jumpTimer: 0,
+      speed: 6,
+      obstacles: [],
+      coins: [],
+      score: 0,
+      frameCount: 0
+    };
+    setUiScore(0);
+    setGameState('playing');
+  };
+
+  const move = useCallback((direction) => {
+    if (gameState !== 'playing') return;
+    if (direction === 'left' && state.current.lane > 0) state.current.lane--;
+    if (direction === 'right' && state.current.lane < 2) state.current.lane++;
+    if (direction === 'jump' && !state.current.isJumping) {
+      state.current.isJumping = true;
+      state.current.jumpTimer = 25; // Durasi lompatan
+    }
+  }, [gameState]);
+
+  // Keyboard Event
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') move('left');
+      if (e.key === 'ArrowRight' || e.key === 'd') move('right');
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === ' ') move('jump');
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [move]);
+
+  // Game Loop
+  useEffect(() => {
+    if (gameState !== 'playing') return;
+    
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    const width = 300;
+    const height = 500;
+    const laneWidth = width / 3;
+
+    const gameLoop = () => {
+      const st = state.current;
+      st.frameCount++;
+      st.score += 1; // Skor bertambah seiring waktu
+      
+      if (st.frameCount % 10 === 0) setUiScore(Math.floor(st.score / 10)); // Update UI
+      if (st.frameCount % 600 === 0) st.speed += 0.5; // Makin lama makin cepat
+
+      // --- LOGIKA FISIKA & POSISI ---
+      let jumpOffset = 0;
+      let playerScale = 1;
+      if (st.isJumping) {
+        st.jumpTimer--;
+        const progress = 1 - (st.jumpTimer / 25);
+        // Parabola lompatan
+        jumpOffset = Math.sin(progress * Math.PI) * 40;
+        playerScale = 1 + (jumpOffset * 0.01); 
+        if (st.jumpTimer <= 0) st.isJumping = false;
+      }
+
+      // Spawn Rintangan
+      if (st.frameCount % Math.max(20, Math.floor(100 - st.speed * 5)) === 0) {
+        if (Math.random() > 0.3) {
+          const obsLane = Math.floor(Math.random() * 3);
+          const type = Math.random() > 0.4 ? 'high' : 'low'; // low bisa dilompati
+          st.obstacles.push({ lane: obsLane, y: -50, type, width: 40, height: type === 'high' ? 40 : 20 });
+        }
+      }
+
+      // Spawn Koin
+      if (st.frameCount % 30 === 0 && Math.random() > 0.5) {
+        const coinLane = Math.floor(Math.random() * 3);
+        st.coins.push({ lane: coinLane, y: -30, radius: 10 });
+      }
+
+      // Pergerakan Rintangan & Koin
+      st.obstacles.forEach(obs => obs.y += st.speed);
+      st.obstacles = st.obstacles.filter(obs => obs.y < height + 50);
+      
+      st.coins.forEach(coin => coin.y += st.speed);
+      st.coins = st.coins.filter(coin => coin.y < height + 50);
+
+      // Posisi Pemain
+      const playerSize = 30 * playerScale;
+      const playerX = st.lane * laneWidth + (laneWidth / 2);
+      const playerY = height - 100 - jumpOffset;
+
+      const playerBox = {
+        x: playerX - playerSize/2 + 5, // hitbox lebih kecil sedikit
+        y: playerY + 5,
+        w: playerSize - 10,
+        h: playerSize - 10
+      };
+
+      // Cek Tabrakan Rintangan
+      for (let obs of st.obstacles) {
+        const obsX = obs.lane * laneWidth + (laneWidth / 2);
+        const obsBox = {
+          x: obsX - obs.width/2,
+          y: obs.y,
+          w: obs.width,
+          h: obs.height
+        };
+
+        if (
+          playerBox.x < obsBox.x + obsBox.w &&
+          playerBox.x + playerBox.w > obsBox.x &&
+          playerBox.y < obsBox.y + obsBox.h &&
+          playerBox.y + playerBox.h > obsBox.y
+        ) {
+          if (obs.type === 'low' && st.isJumping && jumpOffset > 15) {
+            // Berhasil melompati rintangan rendah
+          } else {
+            setGameState('gameover');
+            return; // Berhenti
+          }
+        }
+      }
+
+      // Cek Ambil Koin
+      for (let i = st.coins.length - 1; i >= 0; i--) {
+        const coin = st.coins[i];
+        const coinX = coin.lane * laneWidth + (laneWidth / 2);
+        const dist = Math.hypot(playerX - coinX, playerY - coin.y);
+        if (dist < playerSize/2 + coin.radius) {
+          st.score += 200;
+          st.coins.splice(i, 1);
+        }
+      }
+
+      // --- RENDER ---
+      // Background
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, width, height);
+
+      // Garis Jalur (Perspective effect fake)
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(laneWidth, 0); ctx.lineTo(laneWidth, height);
+      ctx.moveTo(laneWidth * 2, 0); ctx.lineTo(laneWidth * 2, height);
+      ctx.stroke();
+
+      // Gambar Koin
+      st.coins.forEach(coin => {
+        const cx = coin.lane * laneWidth + (laneWidth / 2);
+        ctx.fillStyle = '#fbbf24'; // kuning
+        ctx.beginPath();
+        ctx.arc(cx, coin.y, coin.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.stroke();
+      });
+
+      // Gambar Rintangan
+      st.obstacles.forEach(obs => {
+        const ox = obs.lane * laneWidth + (laneWidth / 2) - obs.width/2;
+        ctx.fillStyle = obs.type === 'high' ? '#ef4444' : '#f97316'; // Merah (tinggi), Oranye (rendah)
+        ctx.fillRect(ox, obs.y, obs.width, obs.height);
+        // Garis neon
+        ctx.strokeStyle = obs.type === 'high' ? '#fca5a5' : '#fdba74';
+        ctx.strokeRect(ox, obs.y, obs.width, obs.height);
+      });
+
+      // Gambar Pemain (Kotak Cyan)
+      ctx.fillStyle = '#06b6d4';
+      ctx.shadowColor = '#06b6d4';
+      ctx.shadowBlur = 15;
+      ctx.fillRect(playerX - playerSize/2, playerY, playerSize, playerSize);
+      ctx.shadowBlur = 0; // reset
+
+      // Bayangan Pemain
+      if (st.isJumping) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(playerX, height - 100 + playerSize, playerSize/2, playerSize/4, 0, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      requestRef.current = requestAnimationFrame(gameLoop);
+    };
+
+    requestRef.current = requestAnimationFrame(gameLoop);
+    return () => cancelAnimationFrame(requestRef.current);
+  }, [gameState]);
+
+  // Swipe Controls for Mobile
+  const touchStart = useRef({ x: 0, y: 0 });
+  const handleTouchStart = (e) => {
+    touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+  const handleTouchEnd = (e) => {
+    if (gameState !== 'playing') return;
+    const endX = e.changedTouches[0].clientX;
+    const endY = e.changedTouches[0].clientY;
+    const diffX = endX - touchStart.current.x;
+    const diffY = endY - touchStart.current.y;
+
+    if (Math.abs(diffX) > Math.abs(diffY)) {
+      if (diffX > 30) move('right');
+      else if (diffX < -30) move('left');
+    } else {
+      if (diffY < -30) move('jump');
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="bg-slate-800 p-4 rounded-3xl shadow-2xl border border-slate-700 relative">
+        <div className="flex justify-between items-center mb-4 px-2">
+          <h2 className="text-xl font-bold text-fuchsia-400">Neon Runner</h2>
+          <div className="text-slate-300 font-mono bg-slate-900 px-3 py-1 rounded-lg border border-slate-700">Skor: {uiScore}</div>
+        </div>
+
+        <div className="relative rounded-xl overflow-hidden shadow-inner bg-slate-900">
+          <canvas 
+            ref={canvasRef} 
+            width={300} 
+            height={500} 
+            className="block w-[300px] h-[500px] sm:w-[360px] sm:h-[600px] object-contain touch-none"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          />
+
+          {/* Overlay Start / Game Over */}
+          {gameState !== 'playing' && (
+            <div className="absolute inset-0 bg-slate-900/80 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+              {gameState === 'gameover' && (
+                <>
+                  <h3 className="text-3xl font-black text-red-500 mb-2">NABRAK!</h3>
+                  <p className="text-slate-200 mb-6">Skor Akhir: <span className="text-fuchsia-400 font-bold">{uiScore}</span></p>
+                </>
+              )}
+              {gameState === 'start' && (
+                <div className="mb-6 text-slate-300 text-sm">
+                  <p className="mb-2">Geser (Swipe) Kiri/Kanan/Atas</p>
+                  <p>Atau gunakan Tombol Panah (Keyboard)</p>
+                </div>
+              )}
+              <button 
+                onClick={startGame}
+                className="w-full py-3 bg-fuchsia-600 hover:bg-fuchsia-500 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors shadow-lg shadow-fuchsia-600/30"
+              >
+                {gameState === 'gameover' ? <RotateCcw size={18} /> : <Play size={18} />} 
+                {gameState === 'gameover' ? 'Main Lagi' : 'Mulai Game'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
+// 3. RETRO HIGHWAY (Top-Down Driving Game)
+// ==========================================
+function DrivingGame() {
+  const canvasRef = useRef(null);
+  const [gameState, setGameState] = useState('start');
+  const [uiScore, setUiScore] = useState(0);
+  const requestRef = useRef();
+
+  // State internal game loop
+  const state = useRef({
+    playerX: 150, // Center of 300px width
+    speed: 4,
+    traffic: [],
+    linesY: 0,
+    score: 0,
+    keys: { left: false, right: false }
+  });
+
+  const startGame = () => {
+    state.current = {
+      playerX: 150,
+      speed: 4,
+      traffic: [],
+      linesY: 0,
+      score: 0,
+      keys: { left: false, right: false }
+    };
+    setUiScore(0);
+    setGameState('playing');
+  };
+
+  // Input Handling
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') state.current.keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') state.current.keys.right = true;
+    };
+    const handleKeyUp = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') state.current.keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') state.current.keys.right = false;
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, []);
+
+  // Touch Controls
+  const handleTouch = (e) => {
+    if (gameState !== 'playing') return;
+    const touchX = e.touches[0].clientX;
+    const screenWidth = window.innerWidth;
+    if (touchX < screenWidth / 2) {
+      state.current.keys.left = true;
+      state.current.keys.right = false;
+    } else {
+      state.current.keys.right = true;
+      state.current.keys.left = false;
+    }
+  };
+  const handleTouchEnd = () => {
+    state.current.keys.left = false;
+    state.current.keys.right = false;
+  };
+
+  // Game Loop
+  useEffect(() => {
+    if (gameState !== 'playing') return;
+
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    const width = 300;
+    const height = 500;
+    const carWidth = 30;
+    const carHeight = 50;
+    const roadMargin = 40; // Rumput di pinggir jalan
+
+    const gameLoop = () => {
+      const st = state.current;
+      st.score += 1;
+      
+      if (st.score % 10 === 0) setUiScore(Math.floor(st.score / 10));
+      if (st.score % 500 === 0) st.speed += 0.5; // Percepat
+
+      // Pergerakan Pemain
+      if (st.keys.left && st.playerX > roadMargin + carWidth/2) st.playerX -= 4;
+      if (st.keys.right && st.playerX < width - roadMargin - carWidth/2) st.playerX += 4;
+
+      // Animasi Garis Jalan
+      st.linesY += st.speed;
+      if (st.linesY > 40) st.linesY = 0;
+
+      // Spawn Traffic (Mobil NPC)
+      if (Math.random() < 0.02 + (st.speed * 0.002)) {
+        const laneWidth = (width - 2 * roadMargin) / 3;
+        const randomLane = Math.floor(Math.random() * 3);
+        const spawnX = roadMargin + (laneWidth * randomLane) + (laneWidth / 2);
+        
+        // Pastikan tidak numpuk saat spawn
+        const canSpawn = !st.traffic.some(car => car.y < 100 && Math.abs(car.x - spawnX) < 20);
+        
+        if (canSpawn) {
+          st.traffic.push({
+            x: spawnX,
+            y: -100,
+            speed: st.speed * 0.6 + Math.random() // Mobil musuh sedikit lebih lambat dari pemain (relatif)
+          });
+        }
+      }
+
+      // Update Traffic & Hapus yang lewat
+      for (let i = st.traffic.length - 1; i >= 0; i--) {
+        const car = st.traffic[i];
+        // Relatif kecepatan: jalan bergulir dengan 'speed', mobil npc bergerak maju dengan 'car.speed'
+        // Efek visual: mobil npc mendekat ke pemain
+        car.y += (st.speed - car.speed + 2); 
+        
+        if (car.y > height + 50) {
+          st.traffic.splice(i, 1);
+        }
+      }
+
+      // Deteksi Tabrakan
+      const playerBox = { x: st.playerX - carWidth/2 + 4, y: height - 100 + 4, w: carWidth - 8, h: carHeight - 8 };
+      
+      for (let car of st.traffic) {
+        const enemyBox = { x: car.x - carWidth/2 + 2, y: car.y + 2, w: carWidth - 4, h: carHeight - 4 };
+        
+        if (
+          playerBox.x < enemyBox.x + enemyBox.w &&
+          playerBox.x + playerBox.w > enemyBox.x &&
+          playerBox.y < enemyBox.y + enemyBox.h &&
+          playerBox.y + playerBox.h > enemyBox.y
+        ) {
+          setGameState('gameover');
+          return;
+        }
+      }
+
+      // --- RENDER ---
+      // Rumput Hijau
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(0, 0, width, height);
+
+      // Aspal Abu-abu
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(roadMargin, 0, width - 2 * roadMargin, height);
+
+      // Garis Tepi Jalan (Putih Solid)
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(roadMargin - 2, 0, 4, height);
+      ctx.fillRect(width - roadMargin - 2, 0, 4, height);
+
+      // Garis Putus-putus Tengah Jalan
+      ctx.fillStyle = '#cbd5e1';
+      const laneSpace = (width - 2 * roadMargin) / 3;
+      for (let i = -1; i < height / 40 + 1; i++) {
+        ctx.fillRect(roadMargin + laneSpace - 1, i * 40 + st.linesY, 2, 20);
+        ctx.fillRect(roadMargin + laneSpace * 2 - 1, i * 40 + st.linesY, 2, 20);
+      }
+
+      // Gambar Mobil Musuh (Merah)
+      st.traffic.forEach(car => {
+        drawCar(ctx, car.x, car.y, carWidth, carHeight, '#ef4444');
+      });
+
+      // Gambar Mobil Pemain (Biru)
+      drawCar(ctx, st.playerX, height - 100, carWidth, carHeight, '#3b82f6');
+
+      requestRef.current = requestAnimationFrame(gameLoop);
+    };
+
+    requestRef.current = requestAnimationFrame(gameLoop);
+    return () => cancelAnimationFrame(requestRef.current);
+  }, [gameState]);
+
+  // Fungsi helper gambar mobil sederhana
+  const drawCar = (ctx, x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x - w/2, y, w, h); // Body
+    ctx.fillStyle = '#0f172a'; // Kaca depan
+    ctx.fillRect(x - w/2 + 4, y + 10, w - 8, 12);
+    ctx.fillStyle = '#0f172a'; // Kaca belakang
+    ctx.fillRect(x - w/2 + 4, y + h - 15, w - 8, 8);
+    // Lampu depan (Kuning)
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(x - w/2 + 2, y - 2, 6, 4);
+    ctx.fillRect(x + w/2 - 8, y - 2, 6, 4);
+  };
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className="bg-slate-800 p-4 rounded-3xl shadow-2xl border border-slate-700 relative">
+        <div className="flex justify-between items-center mb-4 px-2">
+          <h2 className="text-xl font-bold text-emerald-400">Retro Highway</h2>
+          <div className="text-slate-300 font-mono bg-slate-900 px-3 py-1 rounded-lg border border-slate-700">Skor: {uiScore}</div>
+        </div>
+
+        <div className="relative rounded-xl overflow-hidden shadow-inner bg-slate-900">
+          <canvas 
+            ref={canvasRef} 
+            width={300} 
+            height={500} 
+            className="block w-[300px] h-[500px] sm:w-[360px] sm:h-[600px] object-contain touch-none"
+            onTouchStart={handleTouch}
+            onTouchMove={handleTouch}
+            onTouchEnd={handleTouchEnd}
+          />
+
+          {/* Overlay Start / Game Over */}
+          {gameState !== 'playing' && (
+            <div className="absolute inset-0 bg-slate-900/80 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm z-10">
+              {gameState === 'gameover' && (
+                <>
+                  <h3 className="text-3xl font-black text-red-500 mb-2">KECELAKAAN!</h3>
+                  <p className="text-slate-200 mb-6">Jarak Tempuh: <span className="text-emerald-400 font-bold">{uiScore}</span> m</p>
+                </>
+              )}
+              {gameState === 'start' && (
+                <div className="mb-6 text-slate-300 text-sm">
+                  <p className="mb-2">Sentuh & Tahan sisi Kiri/Kanan layar.</p>
+                  <p>Atau gunakan Tombol Panah (Keyboard)</p>
+                </div>
+              )}
+              <button 
+                onClick={startGame}
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors shadow-lg shadow-emerald-600/30"
+              >
+                {gameState === 'gameover' ? <RotateCcw size={18} /> : <Play size={18} />} 
+                {gameState === 'gameover' ? 'Coba Lagi' : 'Mulai Mesin'}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
